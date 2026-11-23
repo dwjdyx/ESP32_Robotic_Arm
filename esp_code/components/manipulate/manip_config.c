@@ -1,11 +1,46 @@
 #include "manip_config.h"
 
+const servo_angle_t g_servo_angle[JOINT_MAX_NUM] = 
+{
+    [JOINT_1] = {
+        .initial_angle = 135.0f,
+        .angle_max = 255.0f,
+        .angle_min = 15.0f
+    },
+    [JOINT_2] = {
+        .initial_angle = 141.0f,
+        .angle_max = 221.0f,
+        .angle_min = 50.0f
+    },
+    [JOINT_3] = {
+        .initial_angle = 135.0f,
+        .angle_max = 230.0f,
+        .angle_min = 40.0f
+    },
+    [JOINT_4] = {
+        .initial_angle = 135.0f,
+        .angle_max = 255.0f,
+        .angle_min = 15.0f
+    },
+    [JOINT_5] = {
+        .initial_angle = 135.0f,
+        .angle_max = 255.0f,
+        .angle_min = 15.0f
+    },
+    [JOINT_6] = {
+        .initial_angle = 135.0f,
+        .angle_max = 255.0f,
+        .angle_min = 15.0f
+    },
+
+};
+
 manip_t manipulator = {
     .target_pos = {10.25f, 0.0f, 342.0f},
     
-    .last_joint_theta= {0.0f, -90.0f, -90.0f, 
+    .last_joint_theta= {0.0f, -90.0f, 90.0f, 
                         -90.0f, -90.0f, -90.0f},
-    .cur_joint_theta = {0.0f, -90.0f, -90.0f, 
+    .cur_joint_theta = {0.0f, -90.0f, 90.0f, 
                         -90.0f, -90.0f, -90.0f},
 };
 
@@ -23,13 +58,13 @@ const joint_config_t joint_config[JOINT_MAX_NUM] =
     },
 
     [JOINT_3] = {
-        .offset = 45.0f,
+        .offset = 135.0f,
         .dir = -1.0f
     },
 
     [JOINT_4] = {
-        .offset = 225.0f,
-        .dir = 1.0f
+        .offset = 45.0f,
+        .dir = -1.0f
     },
 
    [JOINT_5] = {

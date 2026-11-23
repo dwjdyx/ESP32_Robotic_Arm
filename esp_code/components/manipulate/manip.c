@@ -101,6 +101,138 @@ static bool check_fk_precision(const pos_t *target_pos, const float *cur_theta)
     return true;
 }
 
+// 可达性判断
+static bool beta_q_valid(float beta, float A, float z)
+{
+    float h = d5 + d6;
+
+    float X = A - h * sinf(beta);
+    float Y = -z + h * cosf(beta);
+
+    float D = X * X + Y * Y;
+
+    float Q = (D - L2 * L2 - L3 * L3) / (2.0f * L2 * L3);
+
+    return Q >= -1.0f - IK_EPSILON &&
+           Q <=  1.0f + IK_EPSILON;
+}
+
+// 区间计算函数
+static int get_beta_ranges(float A, float z,
+                           beta_range_t ranges[MAX_BETA_RANGE])
+{
+    float h = d5 + d6;
+    float R = sqrtf(A * A + z * z);
+
+    // 特殊情况：R接近0
+    if (R < 1e-6f) {
+        return beta_q_valid(0.0f, A, z)
+               ? (ranges[0] = (beta_range_t){-PI, PI}, 1)
+               : 0;
+    }
+
+    float C = A * A + z * z + h * h;
+
+    float c_min = (C - (L2 + L3) * (L2 + L3))
+                  / (2.0f * h * R);
+
+    float c_max = (C - (L2 - L3) * (L2 - L3))
+                  / (2.0f * h * R);
+
+    // 与余弦函数值域求交
+    c_min = fmaxf(c_min, -1.0f);
+    c_max = fminf(c_max, 1.0f);
+
+    if (c_min > c_max) {
+        return 0;
+    }
+
+    float delta = atan2f(A, z);
+
+    float points[16];
+    int count = 0;
+
+    points[count++] = -PI;
+    points[count++] = PI;
+
+    // 求 cos(beta-delta) = c_min 或 c_max 的边界
+    float c_values[2] = {c_min, c_max};
+
+    for (int i = 0; i < 2; i++) {
+        float temp_angle = acosf(c_values[i]);
+
+        for (int sign = -1; sign <= 1; sign += 2) {
+            for (int k = -1; k <= 1; k++) {
+
+                float beta = delta + sign * temp_angle + 2.0f * PI * k;
+
+                if (beta > -PI && beta < PI) {
+                    points[count++] = beta;
+                }
+            }
+        }
+    }
+
+    // 排序
+    for (int i = 0; i < count - 1; i++) {
+        for (int j = i + 1; j < count; j++) {
+            if (points[i] > points[j]) {
+                float temp = points[i];
+                points[i] = points[j];
+                points[j] = temp;
+            }
+        }
+    }
+
+    int range_count = 0;
+
+    // 保留满足条件的边界点（包括孤立解）
+    for (int i = 0; i < count; i++) {
+        if (beta_q_valid(points[i], A, z)) {
+            if (range_count < MAX_BETA_RANGE) {
+                ranges[range_count++] =
+                    (beta_range_t){points[i], points[i]};
+            }
+        }
+    }
+
+    // 检查相邻边界之间的区间
+    for (int i = 0; i < count - 1; i++) {
+
+        float left = points[i];
+        float right = points[i + 1];
+        float mid = (left + right) * 0.5f;
+
+        if (beta_q_valid(mid, A, z)) {
+            if (range_count < MAX_BETA_RANGE) {
+                ranges[range_count++] =
+                    (beta_range_t){left, right};
+            }
+        }
+    }
+
+    ESP_LOGI("IK_BETA", "A = %.4f, z = %.4f", A, z);
+    ESP_LOGI("IK_BETA", "cos范围: [%.6f, %.6f]", c_min, c_max);
+
+    if (range_count == 0) {
+        ESP_LOGW("IK_BETA", "没有可达区间");
+    } else {
+        ESP_LOGI("IK_BETA", "找到 %d 个可达区间:", range_count);
+
+        // for (int i = 0; i < range_count; i++) {
+        //     ESP_LOGI("IK_BETA",
+        //             "区间 %d: beta = [%.6f, %.6f] rad  "
+        //             "[%.3f, %.3f] deg",
+        //             i,
+        //             ranges[i].min,
+        //             ranges[i].max,
+        //             ranges[i].min * RAD_TO_DEG,
+        //             ranges[i].max * RAD_TO_DEG);
+        // }
+    }
+    return range_count;
+}
+
 // 计算当前解误差
 float mult_solutions_selection(const float calc_theta[JOINT_5], 
                                 const float *last_theta)
@@ -245,18 +377,53 @@ bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_the
     float min_error = INFINITY;      // 最小差值
     bool valid = false;                     // 是否有解
 
-    // 专门检查 beta = 0
-    if(manip_IK(target_pos, last_theta, 0.0f, temp_theta, &min_error))
-    {
-        valid = true;
-    }
-    // for (float beta = -PI; beta <= PI; beta += 0.01f)
+    // // 专门检查 beta = 0
+    // if(manip_IK(target_pos, last_theta, 0.0f, temp_theta, &min_error))
     // {
-    //     if(!manip_IK(target_pos, last_theta, beta, temp_theta, &min_error))
-    //     {
-    //         continue;
-    //     }else valid = true;
+    //     valid = true;
     // }
+
+    float P = sqrtf(target_pos->x * target_pos->x +
+                    target_pos->y * target_pos->y);
+
+    float A[2] = {
+        P - L1,
+        -P - L1
+    };
+
+    for (int branch = 0; branch < 2; branch++)
+    {
+        beta_range_t ranges[MAX_BETA_RANGE];
+
+        int count = get_beta_ranges(A[branch],
+                                target_pos->z,
+                                ranges);
+
+        for (int i = 0; i < count; i++)
+        {
+            float start = ranges[i].min;
+            float end = ranges[i].max;
+
+            // 区间内细步长搜索
+            const float step = 0.001f;
+
+            for (float beta = start; beta < end; beta += step)
+            {
+                if (manip_IK(target_pos, last_theta,
+                            beta, temp_theta, &min_error))
+                {
+                    valid = true;
+                }
+            }
+
+            // 确保区间右端点也参与计算
+            if (manip_IK(target_pos, last_theta,
+                        end, temp_theta, &min_error))
+            {
+                valid = true;
+            }
+        }
+    }
 
     if(valid)
     {
@@ -293,32 +460,30 @@ bool manip_control(manip_t *manipulator)
 }
 
 //关节角转换舵机角度
-void theta_to_angle(float *cur_theta, float *s_angle)
+void theta_to_angle(const float *cur_theta, float *s_angle)
 {
     if(s_angle == NULL || cur_theta == NULL) return;
     const joint_config_t *cfg = joint_config;
 
     for (joint_id_t i = JOINT_1; i < JOINT_MAX_NUM; i++)
     {
-        float angle;
-        angle = cfg[i].offset + cfg[i].dir * cur_theta[i];
-        if (angle >= 360.0f)
+        float max = g_servo_angle[i].angle_max;
+        float min = g_servo_angle[i].angle_min;
+        float temp_angle;
+        temp_angle = cfg[i].offset + cfg[i].dir * cur_theta[i];
+        if (temp_angle >= 360.0f)
         {
-            angle -=360.0f;
+            temp_angle -=360.0f;
         }
         
         //角度限位
-        angle = CLAMP(angle,ANGLE_MIN,ANGLE_MAX);
-        s_angle[i] = angle;
+        s_angle[i] = CLAMP(temp_angle,min,max);   
     }
 }
 
 // 计算占空比
 uint16_t servo_pos_get(float theta)
 {
-    //角度限位
-    theta = CLAMP(theta,ANGLE_MIN,ANGLE_MAX);
-
     // 0度0.5ms = 0.025f(0.5/20)
     uint16_t duty = ((float)theta / 270.0f ) * 2000 + 500;
     return duty;

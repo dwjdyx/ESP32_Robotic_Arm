@@ -26,8 +26,9 @@ typedef enum
 
 typedef struct
 {
-    float target_angle[JOINT_MAX_NUM];
-    float initial_angle[JOINT_MAX_NUM];
+    float initial_angle;
+    float angle_max;
+    float angle_min;
 }servo_angle_t;
 
 typedef struct
@@ -51,6 +52,7 @@ typedef struct
 
 } joint_config_t;         //舵机映射配置参数
 
+extern const servo_angle_t g_servo_angle[JOINT_MAX_NUM];
 extern const joint_config_t joint_config[JOINT_MAX_NUM];
 extern manip_t manipulator;
 

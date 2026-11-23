@@ -17,18 +17,8 @@
 void app_main(void)
 {
 //   system_init();
-    // manipulator.target_pos.x = 126.75;
-    // manipulator.target_pos.y =  126.75;
-    // manipulator.target_pos.z =  105.00;
-    
-    // if(manip_control(&manipulator))
-    // {
-    //     printf("JOINT1:%.2f\n",manipulator.joint_theta[0].cur_joint_theta);
-    //     printf("JOINT2:%.2f\n",manipulator.joint_theta[1].cur_joint_theta);
-    //     printf("JOINT3:%.2f\n",manipulator.joint_theta[2].cur_joint_theta);
-    //     printf("JOINT4:%.2f\n",manipulator.joint_theta[3].cur_joint_theta);
-    // }else printf("woring");
-    manip_FKtest(0.00,-90.0,0.0,-90.0);
+
+    theta_map_angle();
 // =====================================================
 
     // xTaskCreatePinnedToCore(key_task, "key_task", 4096, NULL, 5, NULL, 0 );

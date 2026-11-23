@@ -20,10 +20,10 @@ static const uint8_t servo_channel[JOINT_MAX_NUM]=
 {
     0x00,
     0x01,
+    0x03,
     0x0C,
     0x0E,
-    0x0D,
-    0x0F
+    0x0D
 };
 
 // 声明句柄
@@ -51,12 +51,12 @@ void angle_init(void)
     uint8_t InitTxBuf[DATA_LENGTH];
     float initial_angle[JOINT_MAX_NUM] = 
     {
-        SERVO_INIT_ANGLE, 
-        SERVO2_INIT_ANGLE,
-        SERVO_INIT_ANGLE,
-        SERVO_INIT_ANGLE,
-        SERVO_INIT_ANGLE,
-        SERVO_INIT_ANGLE
+        g_servo_angle[JOINT_1].initial_angle, 
+        g_servo_angle[JOINT_2].initial_angle,
+        g_servo_angle[JOINT_3].initial_angle, 
+        g_servo_angle[JOINT_4].initial_angle, 
+        g_servo_angle[JOINT_5].initial_angle, 
+        g_servo_angle[JOINT_6].initial_angle
     };
 
     InitTxBuf[0] = InitTxBuf[1] = 0x55;

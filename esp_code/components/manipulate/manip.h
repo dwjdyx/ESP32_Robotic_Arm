@@ -38,11 +38,18 @@
 #define d5  62.0f
 #define d6  107.0f
 
+typedef struct {
+    float min;
+    float max;
+} beta_range_t;
+
+#define MAX_BETA_RANGE 32
+
 //======================== 函数 ==============================
 void manip_FK(pos_t *actual_pos, const float *theta);
 bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_theta);
 bool manip_control(manip_t *manipulator);
-void theta_to_angle(float *cur_theta, float *s_angle);
+void theta_to_angle(const float *cur_theta, float *s_angle);
 uint16_t servo_pos_get(float theta);
 
 #endif
