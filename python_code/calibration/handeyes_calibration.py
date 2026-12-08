@@ -8,8 +8,8 @@ from scipy.spatial.transform import Rotation
 # ============================================================
 # 1. 配置参数
 # ============================================================
-IMG_DIR = Path(r"D:\ESP32-S3\2-esp_project\6-5DOF_arm\python_code\calibration")
-BASE_DIR = Path(r"D:\ESP32-S3\2-esp_project\6-5DOF_arm\python_code\detection")
+IMG_DIR = Path(r"D:\ESP32-S3\2-esp_project\6-6DOF_arm\python_code\calibration")
+BASE_DIR = Path(r"D:\ESP32-S3\2-esp_project\6-6DOF_arm\python_code\detection")
 # 棋盘格图片目录
 IMAGE_DIR = IMG_DIR / "handeyes_initial"
 
@@ -28,8 +28,8 @@ PATTERN_SIZE = (5, 6)
 # 棋盘格相邻内角点之间的实际距离,单位 mm
 SQUARE_SIZE = 27.0
 
-# 手眼标定算法
-HAND_EYE_METHOD = cv2.CALIB_HAND_EYE_TSAI
+# 手眼标定算法(自实现求解器)
+HAND_EYE_METHOD = "PARK_MARTIN"
 
 # 棋盘格检测亚像素优化条件
 SUBPIX_CRITERIA = (
@@ -215,29 +215,116 @@ def build_transform(R, t):
 
     return T
 
+# ============================================================
+# 手眼标定求解器(自实现, 替代 OpenCV 5.0 中被删除的 calibrateHandEye)
+# 求解 A @ X = X @ B, 其中 X = T_cam2gripper。
+# ============================================================
+
+def _rotvec(R):
+    """3x3 旋转矩阵 -> 旋转向量(轴角)"""
+    return Rotation.from_matrix(R).as_rotvec()
+
+
+def _build_AB(R_gripper2base, t_gripper2base, R_target2cam, t_target2cam):
+    """
+    对所有 (i,j) 构造相对运动:
+        A = inv(T_base_gripper[j]) @ T_base_gripper[i]   (末端相对运动)
+        B = T_camera_target[j] @ inv(T_camera_target[i]) (相机相对运动)
+    满足 A @ X = X @ B, 其中 X = T_cam2gripper。
+    """
+    n = len(R_gripper2base)
+    A_list, B_list = [], []
+    T_g = [build_transform(R_gripper2base[i], t_gripper2base[i]) for i in range(n)]
+    T_c = [build_transform(R_target2cam[i], t_target2cam[i]) for i in range(n)]
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            A = np.linalg.inv(T_g[j]) @ T_g[i]
+            B = T_c[j] @ np.linalg.inv(T_c[i])
+            A_list.append(A)
+            B_list.append(B)
+    return A_list, B_list
+
+
+def _solve_rotation_procrustes(alpha, beta):
+    """
+    由 R_A R_X = R_X R_B  =>  log(R_A) = R_X log(R_B)  =>  alpha = R_X beta。
+    用正交 Procrustes(SVD) 最小化 ||alpha - R_X beta|| 求 R_X。
+    标准 Procrustes: R = U V^T, 其中 SVD(alpha^T beta) = U S V^T。
+    """
+    H = alpha.T @ beta
+    U, _, Vt = np.linalg.svd(H)
+    Rx = U @ Vt
+    if np.linalg.det(Rx) < 0:
+        Vt[-1, :] *= -1
+        Rx = U @ Vt
+    return Rx
+
+
+def _hand_eye_park_martin(R_g2b, t_g2b, R_t2c, t_t2c):
+    """Park-Martin: 旋转用轴角 SVD, 平移用最小二乘"""
+    A_list, B_list = _build_AB(R_g2b, t_g2b, R_t2c, t_t2c)
+    alpha = np.array([_rotvec(A[:3, :3]) for A in A_list])
+    beta = np.array([_rotvec(B[:3, :3]) for B in B_list])
+
+    Rx = _solve_rotation_procrustes(alpha, beta)
+
+    # 平移方程: (R_A - I) t_x = R_x t_B - t_A
+    M, b = [], []
+    for A, B in zip(A_list, B_list):
+        RA, tA = A[:3, :3], A[:3, 3]
+        tB = B[:3, 3]
+        M.append(RA - np.eye(3))
+        b.append(Rx @ tB - tA)
+    M = np.vstack(M)
+    b = np.concatenate(b)
+    tx, *_ = np.linalg.lstsq(M, b, rcond=None)
+    return Rx, tx.reshape(3, 1)
+
+
+SOLVERS = {
+    "PARK_MARTIN": _hand_eye_park_martin,
+}
+
+
 def calibrate_hand_eye(
     R_gripper2base,
     t_gripper2base,
     R_target2cam_list,
     t_target2cam_list,
-    method
+    method="PARK_MARTIN"
 ):
-    """执行手眼标定,返回相机到末端的变换"""
-
-    R_cam2gripper, t_cam2gripper = cv2.calibrateHandEye(
+    """执行手眼标定,返回相机到末端的变换 X = T_cam2gripper"""
+    solver = SOLVERS[method]
+    R_cam2gripper, t_cam2gripper = solver(
         R_gripper2base,
         t_gripper2base,
         R_target2cam_list,
         t_target2cam_list,
-        method=method
     )
-
-    T_cam2gripper = build_transform(
-        R_cam2gripper,
-        t_cam2gripper
-    )
-
+    T_cam2gripper = build_transform(R_cam2gripper, t_cam2gripper)
     return R_cam2gripper, t_cam2gripper, T_cam2gripper
+
+
+def check_motion_consistency(R_gripper2base, t_gripper2base, R_target2cam_list, t_target2cam_list):
+    """
+    检查 A(末端相对运动) 与 B(相机相对运动) 的旋转角是否一致。
+    相机刚性固定在末端上, 因此 |angle(R_A)| 必须等于 |angle(R_B)|。
+    偏差大说明 FK 或相机位姿(或两者)有问题, 手眼标定结果必然很差。
+    """
+    A_list, B_list = _build_AB(R_gripper2base, t_gripper2base, R_target2cam_list, t_target2cam_list)
+    ang_A = np.array([np.rad2deg(np.linalg.norm(_rotvec(A[:3, :3]))) for A in A_list])
+    ang_B = np.array([np.rad2deg(np.linalg.norm(_rotvec(B[:3, :3]))) for B in B_list])
+    diff = np.abs(ang_A - ang_B)
+    print("\n========== 运动一致性检查(A vs B 旋转角) ==========")
+    print(f"A 旋转角范围: {ang_A.min():.2f} ~ {ang_A.max():.2f} deg")
+    print(f"B 旋转角范围: {ang_B.min():.2f} ~ {ang_B.max():.2f} deg")
+    print(f"|A|-|B| 平均偏差: {diff.mean():.3f} deg")
+    print(f"|A|-|B| 最大偏差: {diff.max():.3f} deg")
+    if diff.mean() > 0.5:
+        print("[!!] 旋转角偏差过大, 数据不自洽 —— 检查关节角(theta)和相机内参/位姿。")
+    return diff
 
 def validate_hand_eye( R_gripper2base, t_gripper2base, R_target2cam_list, t_target2cam_list, T_cam2gripper):
     """计算每组数据下标定板在基座坐标系中的位姿"""
@@ -317,12 +404,10 @@ def compare_hand_eye_methods(
     R_target2cam_list,
     t_target2cam_list
 ):
-    """对比 OpenCV 3种手眼标定算法"""
+    """执行手眼标定并统计标定板一致性(Park-Martin 算法)"""
 
     methods = {
-        "TSAI": cv2.CALIB_HAND_EYE_TSAI,
-        "HORAUD": cv2.CALIB_HAND_EYE_HORAUD,
-        "ANDREFF": cv2.CALIB_HAND_EYE_ANDREFF
+        "PARK_MARTIN": "PARK_MARTIN",
     }
 
     results = {}
@@ -475,7 +560,17 @@ def main():
         )
 
     # --------------------------------------------------------
-    # 6.8 五种手眼标定算法对比
+    # 6.8 运动一致性检查(求解前先看数据是否自洽)
+    # --------------------------------------------------------
+    check_motion_consistency(
+        R_gripper2base,
+        t_gripper2base,
+        R_target2cam_list,
+        t_target2cam_list
+    )
+
+    # --------------------------------------------------------
+    # 6.9 两种手眼标定算法对比
     # --------------------------------------------------------
     results = compare_hand_eye_methods(
         R_gripper2base,

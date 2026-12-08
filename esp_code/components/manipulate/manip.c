@@ -1,6 +1,7 @@
 #include "manip.h"
 #include "math.h"
 #include "esp_log.h"
+#include "string.h"
 
 static const char *TAG_IK = "IK";
 static const char *TAG_FK = "FK";
@@ -370,7 +371,7 @@ bool manip_IK(const pos_t *target_pos, const float *last_theta, float beta,
 }
 
 // 逆解，多解选择
-bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_theta)
+bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_theta, float *runtime)
 {
     // 本次逆解值
     float temp_theta[JOINT_5] = {0.0,0.0,0.0,0.0};
@@ -432,7 +433,8 @@ bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_the
         cur_theta[JOINT_3] = temp_theta[2];
         cur_theta[JOINT_4] = temp_theta[3];
         cur_theta[JOINT_5] = -90.0f;
-        cur_theta[JOINT_6] = -90.0f;
+        cur_theta[JOINT_6] = 0.0f;
+        *runtime = min_error * 0.5f;
     }else ESP_LOGW("MANIP","无有效解");
     return valid;
 }
@@ -445,16 +447,15 @@ bool manip_control(manip_t *manipulator)
     float calc_theta[JOINT_MAX_NUM] = {0.0f,0.0f,0.0f,0.0f,0.0f,0.0f};
 
     // 求解 IK
-    if (!manipulate(&manipulator->target_pos, manipulator->last_joint_theta, calc_theta)) {
+    if (!manipulate(&manipulator->target_pos, manipulator->last_joint_theta, 
+        calc_theta, &manipulator->run_time)) {
         ESP_LOGW("IK", "目标点超出工作空间，拒绝执行！");
         return false;
     }
 
     // 校验全部通过，才真正更新全局结构体的数据
-    for(joint_id_t i = JOINT_1; i < JOINT_5; i++)
-    {
-        manipulator->cur_joint_theta[i] = calc_theta[i];
-    }
+    memcpy(manipulator->last_joint_theta, manipulator->cur_joint_theta, sizeof(float)*JOINT_MAX_NUM);
+    memcpy(manipulator->cur_joint_theta, calc_theta, sizeof(float)*JOINT_MAX_NUM);
     
     return true;
 }

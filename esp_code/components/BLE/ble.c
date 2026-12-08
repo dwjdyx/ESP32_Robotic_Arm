@@ -46,9 +46,9 @@ static bool parse_coord_frame(const uint8_t *data, uint16_t len, pos_t *pos)
     int16_t y = (int16_t)(((uint16_t)data[4] << 8) | data[5]);
     int16_t z = (int16_t)(((uint16_t)data[6] << 8) | data[7]);
 
-    pos->x = x;
-    pos->y = y;
-    pos->z = z;
+    pos->x = (float)x / 10.0f;
+    pos->y = (float)y / 10.0f;
+    pos->z = (float)z / 10.0f + 10.0f; // 坐标系偏移
 
     return true;
 }

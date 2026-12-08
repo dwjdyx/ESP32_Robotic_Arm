@@ -1,143 +1,142 @@
-import cv2
+"""Pixel-to-table coordinate conversion using homography.
+
+Mode A (homography, default):
+    Pixel (u,v) → H → (X, Y) on table. Z = TABLE_Z.
+    Requires: H computed by compute_homography.py, camera FIXED.
+
+Mode B (plane ray intersection, legacy):
+    Pixel → undistort → camera ray → intersect table plane.
+    Requires: camera intrinsics, hand-eye X, FK.
+    Set USE_HOMOGRAPHY = False to use this mode.
+"""
+
 import numpy as np
 from pathlib import Path
 
-from homogeneous_transform import forward_kinematics
+# ================= CONFIG =================
 
-# ============================================================
-# 1. 文件路径与参数配置
-# ============================================================
-
-BASE_DIR = Path(r"D:\ESP32-S3\2-esp_project\6-5DOF_arm\python_code\detection")
+BASE_DIR = Path(__file__).resolve().parent
+HOMOGRAPHY_FILE = BASE_DIR / "table_homography.npz"
 CAMERA_FILE = BASE_DIR / "camera_calib_params.npz"
 HAND_EYE_FILE = BASE_DIR / "hand_eye_result.npz"
 
-# 桌面在机械臂基座坐标系中的 Z 坐标,单位 mm
-TABLE_Z = -98.0
+# Desktop Z coordinate in robot base frame (mm)
+TABLE_Z = -70.0
 
+# True = use homography (simple, no FK/K/X needed)
+# False = use ray-plane intersection (legacy, needs camera calib + hand-eye + FK)
+USE_HOMOGRAPHY = True
+
+# Fixed camera pose (only used in ray-plane mode)
 INIT_THETA = [14.0, -84.0, -204.0, -90.0, -90.0]
 
-TEST_PIXEL = (257.06, 267.00)
-
-# ============================================================
-# 2. 读取相机内参与手眼标定结果
-# ============================================================
-
-def load_camera_params():
-    if not CAMERA_FILE.is_file():
-        raise FileNotFoundError(f"找不到相机内参文件:{CAMERA_FILE}")
-
-    with np.load(CAMERA_FILE) as data:
-        camera_matrix = np.asarray(data["mtx"], dtype=np.float64)
-        dist_coeffs = np.asarray(data["dist"], dtype=np.float64)
-
-    if camera_matrix.shape != (3, 3):
-        raise ValueError(f"相机内参矩阵应为 3x3,实际为 {camera_matrix.shape}")
-
-    return camera_matrix, dist_coeffs
+# ===========================================
 
 
-def load_hand_eye():
-    if not HAND_EYE_FILE.is_file():
-        raise FileNotFoundError(f"找不到手眼标定文件:{HAND_EYE_FILE}")
-
-    with np.load(HAND_EYE_FILE) as data:
-        # T_cam2gripper:将相机坐标系中的点变换到末端/夹爪坐标系。
-        T_gripper_camera = np.asarray(data["T_cam2gripper"], dtype=np.float64)
-
-    if T_gripper_camera.shape != (4, 4):
-        raise ValueError(
-            f"T_cam2gripper 应为 4x4,实际为 {T_gripper_camera.shape}"
+def _load_homography():
+    if not HOMOGRAPHY_FILE.is_file():
+        raise FileNotFoundError(
+            f"Homography file not found: {HOMOGRAPHY_FILE}\n"
+            f"Run compute_homography.py first to generate it."
         )
+    with np.load(HOMOGRAPHY_FILE) as d:
+        H = np.asarray(d["H"], dtype=np.float64)
+    if H.shape != (3, 3):
+        raise ValueError(f"H must be 3x3, got {H.shape}")
+    return H
 
-    return T_gripper_camera
+
+def _load_camera_params():
+    if not CAMERA_FILE.is_file():
+        raise FileNotFoundError(f"Camera params not found: {CAMERA_FILE}")
+    with np.load(CAMERA_FILE) as d:
+        K = np.asarray(d["mtx"], dtype=np.float64)
+        dist = np.asarray(d["dist"], dtype=np.float64)
+    return K, dist
 
 
-# ============================================================
-# 3. 计算相机相对于基座的位姿
-# ============================================================
+def _load_hand_eye():
+    if not HAND_EYE_FILE.is_file():
+        raise FileNotFoundError(f"Hand-eye result not found: {HAND_EYE_FILE}")
+    with np.load(HAND_EYE_FILE) as d:
+        T = np.asarray(d["T_cam2gripper"], dtype=np.float64)
+    return T
 
-def calculate_T_base_camera(theta, T_gripper_camera):
-    # FK 返回基座到第 5 关节末端坐标系的变换。
-    T_base_gripper, _, _ = forward_kinematics(theta)
-    # 转成 numpy 数组
-    T_base_gripper = np.asarray(T_base_gripper, dtype=np.float64)
 
-    if T_base_gripper.shape != (4, 4):
-        raise ValueError("forward_kinematics(theta) 返回的 T05 必须为 4x4")
+# ---- Mode A: Homography ----
 
+def _pixel_to_table_homography(u, v):
+    H = _load_homography()
+    p = H @ np.array([u, v, 1.0], dtype=np.float64)
+    X, Y = p[0] / p[2], p[1] / p[2]
+    return np.array([X, Y, TABLE_Z], dtype=np.float64)
+
+
+# ---- Mode B: Ray-plane intersection (legacy) ----
+
+def _pixel_to_table_ray(u, v):
+    import cv2
+
+    K, dist = _load_camera_params()
+    T_gripper_camera = _load_hand_eye()
+
+    from homogeneous_transform import forward_kinematics
+    T_base_gripper = np.asarray(forward_kinematics(INIT_THETA)[0], dtype=np.float64)
     T_base_camera = T_base_gripper @ T_gripper_camera
-    return T_base_gripper, T_base_camera
 
-# ============================================================
-# 4. 像素射线与桌面平面求交
-# ============================================================
+    pixel = np.array([[[u, v]]], dtype=np.float64)
+    normalized = cv2.undistortPoints(pixel, K, dist)
+    x, y = normalized[0, 0]
 
-def pixel_to_table(u, v, camera_matrix, dist_coeffs, T_base_camera, table_z):
-    try:
-        pixel = np.array([[[u, v]]], dtype=np.float64)
+    d_camera = np.array([x, y, 1.0], dtype=np.float64)
+    R = T_base_camera[:3, :3]
+    origin = T_base_camera[:3, 3]
+    d_base = R @ d_camera
 
-        # 去畸变并转换为归一化相机坐标。
-        normalized = cv2.undistortPoints(pixel, camera_matrix, dist_coeffs)
-        x, y = normalized[0, 0]
+    if abs(d_base[2]) < 1e-8:
+        raise ValueError("Camera ray nearly parallel to table")
 
-        # 相机坐标系中的射线方向。
-        d_camera = np.array([x, y, 1.0], dtype=np.float64)
+    lam = (TABLE_Z - origin[2]) / d_base[2]
+    if lam <= 0:
+        raise ValueError("Table intersection behind camera")
 
-        # 转换至基座坐标系。
-        R_base_camera = T_base_camera[:3, :3]
-        origin_base = T_base_camera[:3, 3]
-        d_base = R_base_camera @ d_camera
-
-        if abs(d_base[2]) < 1e-8:
-            raise ValueError("相机射线与桌面近乎平行,无法求交")
-
-        # 射线参数 lambda；交点为 origin_base + lambda * d_base。
-        lam = (table_z - origin_base[2]) / d_base[2]
-        print(f"相机在基座坐标系的位置: {origin_base}")
-        print(f"相机射线在基座坐标系的方向: {d_base}")
-        print(f"射线参数 lambda: {lam:.3f}")
-        if lam <= 0:
-            raise ValueError("桌面交点位于相机后方,请检查相机姿态、像素坐标和桌面高度")
-
-        P_base = origin_base + lam * d_base
-        P_base[2] = table_z
-        return P_base
-    
-    except Exception as e:
-        print("异常:",e)
-        return None
+    P = origin + lam * d_base
+    P[2] = TABLE_Z
+    return P
 
 
-# ============================================================
-# 5. 主程序
-# ============================================================
+# ---- Unified entry point ----
 
 def pos_calculate(pixel):
+    """Convert image pixel (u, v) to base-frame coordinates (X, Y, Z_table).
+
+    Args:
+        pixel: (u, v) tuple of image coordinates.
+
+    Returns:
+        numpy array [X, Y, Z] in mm, or None on failure.
+    """
     try:
-        camera_matrix, dist_coeffs = load_camera_params()
-        T_gripper_camera = load_hand_eye()
+        u, v = float(pixel[0]), float(pixel[1])
 
-        T_base_gripper, T_base_camera = calculate_T_base_camera(
-            INIT_THETA, T_gripper_camera
-        )
-
-        u, v = pixel
-        P_base = pixel_to_table(
-            u, v, camera_matrix, dist_coeffs, T_base_camera, TABLE_Z
-        )
-        if P_base is None:
-            raise ValueError("P_base无法计算")
+        if USE_HOMOGRAPHY:
+            P = _pixel_to_table_homography(u, v)
+        else:
+            P = _pixel_to_table_ray(u, v)
 
         np.set_printoptions(precision=4, suppress=True)
-        print(f"\n像素坐标 (u, v):({u}, {v})")
-        print("目标点在基座坐标系中的坐标 (mm):")
-        print(P_base)
-        return P_base
+        print(f"\nPixel: ({u:.1f}, {v:.1f})")
+        print(f"Base coords (mm): [{P[0]:.1f}, {P[1]:.1f}, {P[2]:.1f}]")
+        return P
+
     except Exception as e:
-        print("异常:",e)
+        print(f"pos_calculate error: {e}")
         return None
 
 
 if __name__ == "__main__":
-    pos_calculate(TEST_PIXEL)
+    # Quick test
+    test = (320, 180)
+    result = pos_calculate(test)
+    if result is not None:
+        print(f"Result: {result}")

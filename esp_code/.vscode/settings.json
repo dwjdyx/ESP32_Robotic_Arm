@@ -11,8 +11,11 @@
   "clangd.arguments": [
     "--background-index",
     "--query-driver=**",
-    "--compile-commands-dir=d:\\ESP32-S3\\2-esp_project\\6-6DOF_arm\\build"
+    "--compile-commands-dir=d:\\ESP32-S3\\2-esp_project\\6-6DOF_arm\\esp_code\\build"
   ],
   "idf.flashType": "UART",
-  "idf.port": "COM8"
+  "idf.port": "COM8",
+
+  "cmake.generator": "Ninja",
+  "cmake.configureOnOpen": false
 }

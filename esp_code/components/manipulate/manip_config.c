@@ -13,12 +13,12 @@ const servo_angle_t g_servo_angle[JOINT_MAX_NUM] =
         .angle_min = 50.0f
     },
     [JOINT_3] = {
-        .initial_angle = 135.0f,
+        .initial_angle = 133.0f,
         .angle_max = 230.0f,
         .angle_min = 40.0f
     },
     [JOINT_4] = {
-        .initial_angle = 135.0f,
+        .initial_angle = 131.0f,
         .angle_max = 255.0f,
         .angle_min = 15.0f
     },
@@ -36,12 +36,13 @@ const servo_angle_t g_servo_angle[JOINT_MAX_NUM] =
 };
 
 manip_t manipulator = {
-    .target_pos = {10.25f, 0.0f, 342.0f},
+    .target_pos = {91.25f, 91.25f, 292.5f},
     
-    .last_joint_theta= {0.0f, -90.0f, 90.0f, 
-                        -90.0f, -90.0f, -90.0f},
-    .cur_joint_theta = {0.0f, -90.0f, 90.0f, 
-                        -90.0f, -90.0f, -90.0f},
+    .last_joint_theta= {0.0f, -90.0f, 0.0f, 
+                        -90.0f, -90.0f, 0.0f},
+    .cur_joint_theta = {0.0f, -90.0f, 0.0f, 
+                        -90.0f, -90.0f, 0.0f},
+    .run_time = 3500.0f
 };
 
 //映射表，根据实际情况修改offset和dir
@@ -58,12 +59,12 @@ const joint_config_t joint_config[JOINT_MAX_NUM] =
     },
 
     [JOINT_3] = {
-        .offset = 135.0f,
+        .offset = 133.0f,
         .dir = -1.0f
     },
 
     [JOINT_4] = {
-        .offset = 45.0f,
+        .offset = 41.0f,
         .dir = -1.0f
     },
 
@@ -73,7 +74,7 @@ const joint_config_t joint_config[JOINT_MAX_NUM] =
    },
 
    [JOINT_6] = {
-        .offset = 225.0f,
+        .offset = 135.0f,
         .dir = 1.0f
    }
 };

@@ -4,10 +4,20 @@ from bleak import BleakScanner, BleakClient
 
 # 替换成 ble.c 中实际定义的 UUID
 DEVICE_NAME = "ESP32-NimBLE"
-RX_UUID = "0xFF01"
+RX_UUID = "0000ff01-0000-1000-8000-00805f9b34fb"
 
 def pack_coord(x: int, y: int, z: int) -> bytes:
-    """打包 XYZ 坐标，单位 mm,使用有符号 int16 大端序。"""
+    """
+    XYZ 坐标打包：
+    1. 坐标乘以 10,保留 0.1 mm 精度
+    2. 转换为有符号 int16
+    3. 大端序：高字节在前，低字节在后
+    """
+
+    x = round(x * 10)
+    y = round(y * 10)
+    z = round(z * 10)
+   
     if not all(-32768 <= v <= 32767 for v in (x, y, z)):
         raise ValueError("坐标超出 int16 范围")
 
@@ -43,5 +53,6 @@ async def connect(x,y,z):
 
         print("坐标帧写入完成")
 
+# asyncio.run(connect(255.8, 75.5, -70.0))
 # if __name__ == "__main__":
-    # asyncio.run(main())
+#     asyncio.run(main())

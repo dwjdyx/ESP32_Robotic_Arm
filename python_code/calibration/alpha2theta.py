@@ -1,18 +1,18 @@
 from pathlib import Path
 
 # 输入文件：舵机实际角度 alpha1~alpha5
-INPUT_FILE = Path(r"D:\ESP32-S3\2-esp_project\6-5DOF_arm\python_code\calibration\angles_init.txt")
+INPUT_FILE = Path(r"D:\ESP32-S3\2-esp_project\6-6DOF_arm\python_code\calibration\angle_init.txt")
 
 # 输出文件：转换后的关节角 theta1~theta5
-OUTPUT_FILE = Path(r"D:\ESP32-S3\2-esp_project\6-5DOF_arm\python_code\detection\joints_init.txt")
+OUTPUT_FILE = Path(r"D:\ESP32-S3\2-esp_project\6-6DOF_arm\python_code\detection\joints_init.txt")
 
 def alpha_to_theta(alpha1, alpha2, alpha3, alpha4, alpha5, alpha6):
     theta1 = 135 - alpha1
     theta2 = alpha2 - 231
-    theta3 = alpha3 - 231
-    theta4 = 45 - alpha4
+    theta3 = 133 - alpha3
+    theta4 = 41 - alpha4
     theta5 = alpha5 - 225
-    theta6 = alpha6 - 225
+    theta6 = alpha6
 
     return theta1, theta2, theta3, theta4, theta5, theta6
 

@@ -17,9 +17,10 @@ void manip_FKtest(float joint1,float joint2, float joint3, float joint4)
  
     pos_t pos;
     float output_angle[JOINT_MAX_NUM];
+    float runtime = 0.0f;
 
     manip_FK(&pos,rad_angle);
-    if(manipulate(&pos,manipulator.last_joint_theta,output_angle))
+    if(manipulate(&pos,manipulator.last_joint_theta,output_angle,&runtime))
     {
         printf("FK Test  angle-pos-angle\n");
         printf("input_angle: %.2f %.2f %.2f %.2f\n", input_angle[JOINT_1], input_angle[JOINT_2],
@@ -45,8 +46,9 @@ void manip_IKtest(float x0, float y0, float z0)
 
     pos_t output_pos;
     float angle[JOINT_MAX_NUM];
+    float runtime = 0.0f;
 
-    if(manipulate(&input_pos,manipulator.last_joint_theta,angle))
+    if(manipulate(&input_pos,manipulator.last_joint_theta,angle,&runtime))
     {
         float rad_angle[JOINT_MAX_NUM];
         for(int i = 0; i < JOINT_MAX_NUM; i++)
@@ -115,18 +117,19 @@ void theta_map_angle(void)
     // manip_IKtest(q+10.25,0,q+L2+L3);
     // manip_IKtest(d5+d6+10.25,0,L2+L3);
     // manip_IKtest(-q+10.25,0,q+L2+L3);
-    // manip_IKtest(s,s,q+L2+L3);
+    manip_IKtest(91.25,91.25,292.5);
     // manip_IKtest(l,l,L2+L3);
     // manip_IKtest(-m,-m,q+L2+L3);
     // manip_IKtest(-n,-n,L2+L3);
 
-    manip_FKtest(0.0,-90.0,0.0,-135.0);
-    manip_FKtest(0.0,-90.0,0.0,-180.0);
-    manip_FKtest(0.0,-90.0,0.0,-45.0);
+    // manip_FKtest(0.0,-90.0,0.0,-135.0);
+    // manip_FKtest(0.0,-90.0,0.0,-180.0);
+    // manip_FKtest(0.0,-90.0,0.0,-45.0);
     manip_FKtest(45.0,-90.0,0.0,-135.0);
-    manip_FKtest(45.0,-90.0,0.0,-180.0);
-    manip_FKtest(45.0,-90.0,0.0,-45.0);
-    manip_FKtest(45.0,-90.0,0.0,0.0);
+    manip_FKtest(45.0,-36.51,62.54,-114.53);
+    // manip_FKtest(45.0,-90.0,0.0,-180.0);
+    // manip_FKtest(45.0,-90.0,0.0,-45.0);
+    // manip_FKtest(45.0,-90.0,0.0,0.0);
     // manip_FKtest(0.0,-90.0,-90.0,-90.0);
     // manip_FKtest(0.0,-90.0,45.0,-90.0);
     // manip_FKtest(0.0,-90.0,90.0,-90.0);

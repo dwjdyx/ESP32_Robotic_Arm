@@ -6,7 +6,8 @@
 #define  RX_PIN  GPIO_NUM_17
 #define  TX_PIN  GPIO_NUM_1
 
-#define  DATA_LENGTH    25
+#define  DATA_LENGTH        25
+#define  RESPOND_LENGTH     7
 
 void myuart_init(void);
 void uart_senddata(uint8_t *txdata_buf);

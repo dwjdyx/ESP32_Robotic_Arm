@@ -4,9 +4,9 @@ import threading
 
 def capture_and_save_images():
     # 创建保存图片的文件夹
-    base_path = r"D:\ESP32-S3\2-esp_project\6-5DOF_arm\python_code\calibration"
+    base_path = r"D:\ESP32-S3\2-esp_project\6-6DOF_arm\python_code\calibration"
     #形成新路径
-    save_dir = os.path.join(base_path, "camera_initial")
+    save_dir = os.path.join(base_path, "images")
 
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
@@ -39,7 +39,7 @@ def capture_and_save_images():
             if current_frame is not None:
                 img_count += 1
                 file_name = os.path.join(
-                    save_dir, f"calib_{img_count:03d}.jpg"
+                    save_dir, f"calib_{img_count+7:03d}.jpg"
                 )
                 # cv2.imwrite(保存路径字符串, opencv图像数组)
                 if cv2.imwrite(file_name, current_frame):
