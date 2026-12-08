@@ -3,11 +3,36 @@
 #include "esp_log.h"
 #include "string.h"
 
+#define BASE_ANGLE 45.0f
+#define BASE_TIME  1500.0f
+
 static const char *TAG_IK = "IK";
 static const char *TAG_FK = "FK";
 
 #define FK_EPSILON 0.5f // 允许最大 0.5mm 的位置偏差   FK验证
 #define IK_EPSILON 1e-5f
+
+//关节角转换舵机角度
+void theta_to_angle(const float *cur_theta, float *s_angle)
+{
+    if(s_angle == NULL || cur_theta == NULL) return;
+    const joint_config_t *cfg = joint_config;
+
+    for (joint_id_t i = JOINT_1; i < JOINT_6; i++)
+    {
+        float max = g_servo_angle[i].angle_max;
+        float min = g_servo_angle[i].angle_min;
+        float temp_angle;
+        temp_angle = cfg[i].offset + cfg[i].dir * cur_theta[i];
+        if (temp_angle >= 360.0f)
+        {
+            temp_angle -=360.0f;
+        }
+        
+        //角度限位
+        s_angle[i] = CLAMP(temp_angle,min,max);   
+    }
+}
 
 //检验IK角度合理性
 static bool check_theta_validity(const float *cur_theta) 
@@ -370,13 +395,36 @@ bool manip_IK(const pos_t *target_pos, const float *last_theta, float beta,
     return true;
 }
 
+// 计算运行时间
+static uint16_t calculate_run_time(
+    const float target_angle[JOINT_MAX_NUM],
+    const float last_angle[JOINT_MAX_NUM])
+{
+    float max_diff = 0.0f;
+
+    for (joint_id_t i = JOINT_1; i < JOINT_MAX_NUM; i++)
+    {
+        float diff = fabsf(target_angle[i] - last_angle[i]);
+
+        if (diff > max_diff)
+        {
+            max_diff = diff;
+        }
+    }
+
+    float time = max_diff / BASE_ANGLE * BASE_TIME;
+
+    return (uint16_t)time;
+}
+
 // 逆解，多解选择
-bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_theta, float *runtime)
+bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_theta, uint16_t *runtime)
 {
     // 本次逆解值
     float temp_theta[JOINT_5] = {0.0,0.0,0.0,0.0};
     float min_error = INFINITY;      // 最小差值
     bool valid = false;                     // 是否有解
+    uint16_t time = 0;                  // 运行时间
 
     // // 专门检查 beta = 0
     // if(manip_IK(target_pos, last_theta, 0.0f, temp_theta, &min_error))
@@ -434,7 +482,17 @@ bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_the
         cur_theta[JOINT_4] = temp_theta[3];
         cur_theta[JOINT_5] = -90.0f;
         cur_theta[JOINT_6] = 0.0f;
-        *runtime = min_error * 0.5f;
+
+        // 计算运行时间
+        float target_angle[JOINT_MAX_NUM];
+        float last_angle[JOINT_MAX_NUM];
+
+        theta_to_angle(cur_theta, target_angle);
+        theta_to_angle(last_theta, last_angle);
+
+        time = calculate_run_time(target_angle, last_angle);
+        *runtime = time;
+
     }else ESP_LOGW("MANIP","无有效解");
     return valid;
 }
@@ -445,41 +503,20 @@ bool manip_control(manip_t *manipulator)
 
     // 使用局部临时变量接收 IK 解算结果（防止脏数据写入）
     float calc_theta[JOINT_MAX_NUM] = {0.0f,0.0f,0.0f,0.0f,0.0f,0.0f};
-
+    uint16_t runtime = 0;
     // 求解 IK
     if (!manipulate(&manipulator->target_pos, manipulator->last_joint_theta, 
-        calc_theta, &manipulator->run_time)) {
+        calc_theta, &runtime)) {
         ESP_LOGW("IK", "目标点超出工作空间，拒绝执行！");
         return false;
     }
 
     // 校验全部通过，才真正更新全局结构体的数据
-    memcpy(manipulator->last_joint_theta, manipulator->cur_joint_theta, sizeof(float)*JOINT_MAX_NUM);
     memcpy(manipulator->cur_joint_theta, calc_theta, sizeof(float)*JOINT_MAX_NUM);
-    
+    memcpy(manipulator->last_joint_theta, manipulator->cur_joint_theta, sizeof(float)*JOINT_MAX_NUM);
+    manipulator->run_time = runtime;
+
     return true;
-}
-
-//关节角转换舵机角度
-void theta_to_angle(const float *cur_theta, float *s_angle)
-{
-    if(s_angle == NULL || cur_theta == NULL) return;
-    const joint_config_t *cfg = joint_config;
-
-    for (joint_id_t i = JOINT_1; i < JOINT_MAX_NUM; i++)
-    {
-        float max = g_servo_angle[i].angle_max;
-        float min = g_servo_angle[i].angle_min;
-        float temp_angle;
-        temp_angle = cfg[i].offset + cfg[i].dir * cur_theta[i];
-        if (temp_angle >= 360.0f)
-        {
-            temp_angle -=360.0f;
-        }
-        
-        //角度限位
-        s_angle[i] = CLAMP(temp_angle,min,max);   
-    }
 }
 
 // 计算占空比

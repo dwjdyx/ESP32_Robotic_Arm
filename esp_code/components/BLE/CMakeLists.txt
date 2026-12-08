@@ -4,4 +4,6 @@ idf_component_register(
     REQUIRES 
         driver 
         bt 
-        manipulate)
+        manipulate
+        websocket
+)

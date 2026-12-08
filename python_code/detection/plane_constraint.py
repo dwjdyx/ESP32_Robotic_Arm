@@ -21,7 +21,7 @@ CAMERA_FILE = BASE_DIR / "camera_calib_params.npz"
 HAND_EYE_FILE = BASE_DIR / "hand_eye_result.npz"
 
 # Desktop Z coordinate in robot base frame (mm)
-TABLE_Z = -70.0
+TABLE_Z = -80.0
 
 # True = use homography (simple, no FK/K/X needed)
 # False = use ray-plane intersection (legacy, needs camera calib + hand-eye + FK)

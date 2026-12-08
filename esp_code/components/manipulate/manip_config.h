@@ -2,7 +2,10 @@
 #define _MANIP_CONFIG_H_
 
 #include "math.h"
- 
+
+#define GRIPPER_OPEN_ANGLE  135.0f
+#define GRIPPER_CLOSE_ANGLE 170.0f
+
 // 把 x 的值限制在 [min, max] 之间
 #define CLAMP(x, min, max)  ((x) < (min) ? (min) : ((x) > (max) ? (max) : (x)))
 
@@ -37,7 +40,7 @@ typedef struct
     pos_t target_pos;                   // 目标位置
     float last_joint_theta[JOINT_MAX_NUM];       // 各关节角度
     float cur_joint_theta[JOINT_MAX_NUM];
-    float run_time;                     // 运行时间
+    uint16_t run_time;                     // 运行时间
 }manip_t;
 
 typedef struct

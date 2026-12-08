@@ -12,7 +12,7 @@ void button_init(void)
         .pull_up_en = GPIO_PULLUP_DISABLE,
     };
 
-    gpio_config(&gpio_struct_init);
+    ESP_ERROR_CHECK(gpio_config(&gpio_struct_init));
 }
 
 uint8_t get_button_state(gpio_num_t button_pin)

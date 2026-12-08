@@ -29,7 +29,7 @@ from pathlib import Path
 
 # 桌面在机械臂基座坐标系中的 Z 坐标，单位：mm。
 # 需要根据实际测量结果进行调整。
-TABLE_Z = -70.0
+TABLE_Z = -80.0
 
 # 获取当前 Python 脚本所在目录
 BASE_DIR = Path(__file__).resolve().parent

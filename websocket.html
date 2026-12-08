@@ -1,0 +1,529 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESP32 Robot Arm Monitor</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 24px;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #171c25;
+    color: #e5eaf2;
+}
+
+.container {
+    max-width: 1450px;
+    margin: auto;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 22px;
+}
+
+.header h2 {
+    margin: 0;
+    font-size: 23px;
+    letter-spacing: 1px;
+}
+
+.status {
+    color: #f0b84b;
+    font-size: 13px;
+    padding: 8px 14px;
+    background: #292f3b;
+    border-radius: 20px;
+}
+
+.status.connected {
+    color: #64e6a0;
+}
+
+.status.disconnected {
+    color: #ff7070;
+}
+
+/* 左右分栏 */
+.dashboard {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 20px;
+    align-items: stretch;
+}
+
+.right-column {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+/* 卡片 */
+.panel {
+    background: #222a36;
+    border: 1px solid #303a49;
+    border-radius: 12px;
+    padding: 20px;
+    min-width: 0;
+}
+
+.panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.panel-title {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.panel-subtitle {
+    color: #8492a6;
+    font-size: 11px;
+    margin-top: 4px;
+    letter-spacing: 1px;
+}
+
+.toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.count {
+    color: #8492a6;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.clear-btn {
+    background: #303b4b;
+    border: none;
+    color: #aebbd0;
+    border-radius: 6px;
+    padding: 7px 12px;
+    cursor: pointer;
+}
+
+.clear-btn:hover {
+    background: #40516a;
+    color: white;
+}
+
+/* 三个历史日志区域 */
+.log-box {
+    height: 570px;
+    overflow-y: auto;
+    background: #191f29;
+    border-radius: 8px;
+    padding: 14px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}
+
+.right-column .log-box {
+    height: 245px;
+}
+
+.log-entry {
+    padding: 9px 0;
+    border-bottom: 1px solid #2d3644;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+.log-time {
+    display: block;
+    color: #8290a4;
+    font-size: 11px;
+    margin-bottom: 3px;
+}
+
+.log-data {
+    color: #64e6a0;
+}
+
+.angle-data {
+    color: #64c9ff;
+}
+
+.runtime-data {
+    color: #64e6a0;
+}
+
+.empty-log {
+    color: #758196;
+}
+
+/* 滚动条 */
+.log-box::-webkit-scrollbar {
+    width: 6px;
+}
+
+.log-box::-webkit-scrollbar-thumb {
+    background: #465267;
+    border-radius: 5px;
+}
+
+.footer {
+    text-align: center;
+    color: #657287;
+    font-size: 12px;
+    margin-top: 22px;
+}
+
+@media (max-width: 800px) {
+    body {
+        padding: 12px;
+    }
+
+    .dashboard {
+        grid-template-columns: 1fr;
+    }
+
+    .log-box,
+    .right-column .log-box {
+        height: 350px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h2>ESP32 ROBOT ARM</h2>
+        <div class="status" id="status">正在连接...</div>
+    </div>
+
+    <div class="dashboard">
+
+        <!-- 左侧：ESP32 系统日志 -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <div class="panel-title">系统运行日志</div>
+                    <div class="panel-subtitle">SYSTEM LOG</div>
+                </div>
+
+                <div class="toolbar-right">
+                    <span class="count" id="system-count">0 条</span>
+                    <button class="clear-btn" id="clear-system">清空</button>
+                </div>
+            </div>
+
+            <div class="log-box" id="system-log">
+                <div class="empty-log">等待 ESP32 系统日志...</div>
+            </div>
+        </div>
+
+        <!-- 右侧 -->
+        <div class="right-column">
+
+            <!-- 舵机角度历史日志 -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-title">舵机角度日志</div>
+                        <div class="panel-subtitle">SERVO ANGLES HISTORY</div>
+                    </div>
+
+                    <div class="toolbar-right">
+                        <span class="count" id="angle-count">0 条</span>
+                        <button class="clear-btn" id="clear-angle">清空</button>
+                    </div>
+                </div>
+
+                <div class="log-box" id="angle-log">
+                    <div class="empty-log">等待舵机角度数据...</div>
+                </div>
+            </div>
+
+            <!-- 运行时间历史日志 -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-title">舵机运行时间日志</div>
+                        <div class="panel-subtitle">MOTION RUNTIME HISTORY</div>
+                    </div>
+
+                    <div class="toolbar-right">
+                        <span class="count" id="runtime-count">0 条</span>
+                        <button class="clear-btn" id="clear-runtime">清空</button>
+                    </div>
+                </div>
+
+                <div class="log-box" id="runtime-log">
+                    <div class="empty-log">等待运行时间数据...</div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="footer">
+        ESP32-S3 ROBOT ARM MONITOR
+    </div>
+
+</div>
+
+<script>
+
+const status = document.getElementById("status");
+
+const systemLog = document.getElementById("system-log");
+const angleLog = document.getElementById("angle-log");
+const runtimeLog = document.getElementById("runtime-log");
+
+const systemCount = document.getElementById("system-count");
+const angleCount = document.getElementById("angle-count");
+const runtimeCount = document.getElementById("runtime-count");
+
+const MAX_LOG_COUNT = 200;
+
+let systemLogCount = 0;
+let angleLogCount = 0;
+let runtimeLogCount = 0;
+
+let lastAngles = null;
+let lastRuntimeSeq = null;
+
+// WebSocket 连接
+const ws = new WebSocket("ws://192.168.4.1/ws");
+
+ws.onopen = function() {
+    status.innerText = "● 已连接";
+    status.className = "status connected";
+
+    LOG("WebSocket 连接成功");
+};
+
+// 获取当前时间
+function getCurrentTime() {
+    return new Date().toLocaleTimeString("zh-CN", {
+        hour12: false
+    });
+}
+
+// 通用日志添加函数
+function addLog(logElement, countElement, message, type) {
+
+    const empty = logElement.querySelector(".empty-log");
+
+    if (empty) {
+        empty.remove();
+    }
+
+    const entry = document.createElement("div");
+    entry.className = "log-entry";
+
+    const time = document.createElement("span");
+    time.className = "log-time";
+    time.textContent = "[" + getCurrentTime() + "]";
+
+    const data = document.createElement("span");
+    data.className = type;
+    data.textContent = message;
+
+    entry.appendChild(time);
+    entry.appendChild(data);
+
+    logElement.appendChild(entry);
+
+    // 最多保留 200 条
+    while (
+        logElement.querySelectorAll(".log-entry").length >
+        MAX_LOG_COUNT
+    ) {
+        logElement.querySelector(".log-entry").remove();
+    }
+
+    // 更新记录数量
+    const count = logElement.querySelectorAll(".log-entry").length;
+    countElement.textContent = count + " 条";
+
+    // 自动滚动到底部
+    logElement.scrollTop = logElement.scrollHeight;
+}
+
+// ESP32 系统日志接口
+function LOG(message) {
+    addLog(
+        systemLog,
+        systemCount,
+        message,
+        "log-data"
+    );
+}
+
+// 清空日志
+function clearLog(logElement, countElement, emptyText) {
+
+    logElement.innerHTML =
+        '<div class="empty-log">' + emptyText + '</div>';
+
+    countElement.textContent = "0 条";
+}
+
+// 清空系统日志
+document.getElementById("clear-system").onclick = function() {
+
+    clearLog(
+        systemLog,
+        systemCount,
+        "等待 ESP32 系统日志..."
+    );
+
+    systemLogCount = 0;
+};
+
+// 清空角度日志
+document.getElementById("clear-angle").onclick = function() {
+
+    clearLog(
+        angleLog,
+        angleCount,
+        "等待舵机角度数据..."
+    );
+
+    angleLogCount = 0;
+
+    // 清空后下一帧重新记录当前角度
+    lastAngles = null;
+};
+
+// 清空运行时间日志
+document.getElementById("clear-runtime").onclick = function() {
+
+    clearLog(
+        runtimeLog,
+        runtimeCount,
+        "等待运行时间数据..."
+    );
+
+    runtimeLogCount = 0;
+
+    // 清空后下一次收到新序号时继续记录
+    lastRuntimeSeq = null;
+};
+
+// 接收 WebSocket 数据
+ws.onmessage = function(event) {
+
+    let data;
+
+    try {
+        data = JSON.parse(event.data);
+    } catch (error) {
+        console.error("JSON 解析失败:", error);
+        return;
+    }
+
+    // ==================== ESP32 系统日志 ====================
+
+    if (data.type === "log") {
+
+        if (typeof data.message === "string") {
+            LOG(data.message);
+        }
+
+        return;
+    }
+
+    // ==================== 舵机角度 ====================
+
+    const angles = [];
+
+    for (let i = 1; i <= 6; i++) {
+
+        const angle = Number(data["j" + i]);
+
+        if (!Number.isFinite(angle)) {
+            console.error("无效的舵机角度:", data["j" + i]);
+            return;
+        }
+
+        angles.push(angle);
+    }
+
+    const angleChanged =
+        lastAngles === null ||
+        angles.some((angle, index) => {
+            return angle !== lastAngles[index];
+        });
+
+    // 角度发生变化时追加一条完整记录
+    if (angleChanged) {
+
+        const angleText = angles
+            .map((angle, index) => {
+                return "J" + (index + 1) + ": " +
+                    angle.toFixed(1) + "°";
+            })
+            .join("    ");
+
+        addLog(
+            angleLog,
+            angleCount,
+            angleText,
+            "angle-data"
+        );
+
+        lastAngles = [...angles];
+    }
+
+    // ==================== 舵机运行时间 ====================
+
+    const runtime = Number(data.runtime);
+    const runtimeSeq = Number(data.runtime_seq);
+
+    if (
+        Number.isFinite(runtime) &&
+        Number.isInteger(runtimeSeq)
+    ) {
+
+        // 序号变化代表收到一次新的运行时间更新
+        if (runtimeSeq !== lastRuntimeSeq) {
+
+            addLog(
+                runtimeLog,
+                runtimeCount,
+                "运行时间: " + runtime + " ms",
+                "runtime-data"
+            );
+
+            lastRuntimeSeq = runtimeSeq;
+        }
+    }
+};
+
+ws.onerror = function() {
+    status.innerText = "● 连接错误";
+    status.className = "status disconnected";
+};
+
+ws.onclose = function() {
+    status.innerText = "● 已断开";
+    status.className = "status disconnected";
+};
+
+</script>
+
+</body>
+</html>

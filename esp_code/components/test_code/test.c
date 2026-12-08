@@ -17,7 +17,7 @@ void manip_FKtest(float joint1,float joint2, float joint3, float joint4)
  
     pos_t pos;
     float output_angle[JOINT_MAX_NUM];
-    float runtime = 0.0f;
+    uint16_t runtime = 0.0f;
 
     manip_FK(&pos,rad_angle);
     if(manipulate(&pos,manipulator.last_joint_theta,output_angle,&runtime))
@@ -46,7 +46,7 @@ void manip_IKtest(float x0, float y0, float z0)
 
     pos_t output_pos;
     float angle[JOINT_MAX_NUM];
-    float runtime = 0.0f;
+    uint16_t runtime = 0.0f;
 
     if(manipulate(&input_pos,manipulator.last_joint_theta,angle,&runtime))
     {

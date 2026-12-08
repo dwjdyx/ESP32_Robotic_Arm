@@ -15,6 +15,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include "manip_config.h"
+#include "websocket.h"
 
 #define TAG "NimBLE-Demo"
 #define DEVICE_NAME "ESP32-NimBLE"
@@ -92,14 +93,14 @@ static int gatt_event_handle(uint16_t conn_handle,
 
             // 固定帧长度校验
             if (len != FRAME_LEN) {
-                ESP_LOGW(TAG, "坐标帧长度错误: %u", len);
+                ws_log("坐标帧长度错误: %u", len);
                 ble_send_string("ERR:LEN");
                 return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
             }
 
             // 复制完整数据，避免只读取第一个 mbuf 分片
             if (os_mbuf_copydata(ctxt->om, 0, FRAME_LEN, frame) != 0) {
-                ESP_LOGW(TAG, "坐标帧读取失败");
+                ws_log("坐标帧读取失败");
                 ble_send_string("ERR:DATA");
                 return BLE_ATT_ERR_UNLIKELY;
             }
@@ -107,15 +108,15 @@ static int gatt_event_handle(uint16_t conn_handle,
             {
                 if (s_queue == NULL ||xQueueSend(s_queue, &target_pos, 0) != pdPASS)
                 {
-                    ESP_LOGW(TAG, "坐标帧队列发送失败");
+                    ws_log("坐标帧队列发送失败");
                     ble_send_string("ERR:QUEUE");
                     return BLE_ATT_ERR_UNLIKELY;
                 }
                 ble_send_string("OK");
-                ESP_LOGI(TAG,"接收到坐标 x=%.2f y=%.2f z=%.2f",
+                ws_log("接收到坐标 x=%.2f y=%.2f z=%.2f",
                             target_pos.x,target_pos.y,target_pos.z);
             }else{
-                ESP_LOGW(TAG, "坐标帧格式错误");
+                ws_log("坐标帧格式错误");
                 ble_send_string("ERR:FRAME");
                 return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
             }
@@ -144,13 +145,13 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
     {
         if (event->connect.status == 0)
         {
-            ESP_LOGI(TAG, "设备已连接");
+            ws_log("设备已连接");
             // 已经建立连接，不需要继续广播
             ble_adv_active = false;
         }
         else
         {
-            ESP_LOGI(TAG, "连接失败,重新广播");
+            ws_log("连接失败,重新广播");
 
             if (!ble_adv_active)
             {
@@ -158,16 +159,16 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
             }
         }
     }
-    //BLE 断开事件
-    else if (event->type == BLE_GAP_EVENT_DISCONNECT)
-    {
-        ESP_LOGI(TAG, "设备断开连接");
-        //断开后重新广播
-        if (!ble_adv_active)
-        {
-            start_advertising();
-        }
-    }
+    // //BLE 断开事件
+    // else if (event->type == BLE_GAP_EVENT_DISCONNECT)
+    // {
+    //     ws_log("设备断开连接");
+    //     //断开后重新广播
+    //     if (!ble_adv_active)
+    //     {
+    //         start_advertising();
+    //     }
+    // }
 
     return 0;
 }
@@ -291,11 +292,11 @@ void start_advertising(void)
 
     if (rc != 0)
     {
-        ESP_LOGE(TAG, "广播启动失败");
+        ws_log("广播启动失败");
     }
     else
     {
-        ESP_LOGI(TAG, "广播已启动");
+        ws_log("广播已启动");
     }
 }
 
@@ -308,7 +309,7 @@ void start_advertising(void)
  */
 static void on_sync(void)
 {
-    ESP_LOGI(TAG, "设备初始化完毕");
+    ws_log("设备初始化完毕");
 
     // Host 准备完成后开始广播
     start_advertising();

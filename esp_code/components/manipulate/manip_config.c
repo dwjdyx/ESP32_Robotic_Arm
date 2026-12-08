@@ -3,24 +3,24 @@
 const servo_angle_t g_servo_angle[JOINT_MAX_NUM] = 
 {
     [JOINT_1] = {
-        .initial_angle = 135.0f,
-        .angle_max = 255.0f,
-        .angle_min = 15.0f
+        .initial_angle = 120.0f,
+        .angle_max = 265.0f,
+        .angle_min = 5.0f
     },
     [JOINT_2] = {
         .initial_angle = 141.0f,
         .angle_max = 221.0f,
-        .angle_min = 50.0f
+        .angle_min = 61.0f
     },
     [JOINT_3] = {
-        .initial_angle = 133.0f,
-        .angle_max = 230.0f,
-        .angle_min = 40.0f
+        .initial_angle = 180.0f,
+        .angle_max = 225.0f,
+        .angle_min = 45.0f
     },
     [JOINT_4] = {
-        .initial_angle = 131.0f,
-        .angle_max = 255.0f,
-        .angle_min = 15.0f
+        .initial_angle = 200.0f,
+        .angle_max = 251.0f,
+        .angle_min = 10.0f
     },
     [JOINT_5] = {
         .initial_angle = 135.0f,
@@ -28,7 +28,7 @@ const servo_angle_t g_servo_angle[JOINT_MAX_NUM] =
         .angle_min = 15.0f
     },
     [JOINT_6] = {
-        .initial_angle = 135.0f,
+        .initial_angle = GRIPPER_OPEN_ANGLE,
         .angle_max = 255.0f,
         .angle_min = 15.0f
     },
@@ -36,13 +36,13 @@ const servo_angle_t g_servo_angle[JOINT_MAX_NUM] =
 };
 
 manip_t manipulator = {
-    .target_pos = {91.25f, 91.25f, 292.5f},
+    .target_pos = {204.66f, 54.84f, 77.29f},
     
-    .last_joint_theta= {0.0f, -90.0f, 0.0f, 
-                        -90.0f, -90.0f, 0.0f},
-    .cur_joint_theta = {0.0f, -90.0f, 0.0f, 
-                        -90.0f, -90.0f, 0.0f},
-    .run_time = 3500.0f
+    .last_joint_theta= {15.0f, -90.0f, -47.0f, 
+                        -159.0f, -90.0f, 0.0f},
+    .cur_joint_theta = {15.0f, -90.0f, -47.0f, 
+                        -159.0f, -90.0f, 0.0f},
+    .run_time = 3000.0f
 };
 
 //映射表，根据实际情况修改offset和dir
