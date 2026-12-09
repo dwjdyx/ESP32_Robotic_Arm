@@ -6,7 +6,6 @@ idf_component_register(
         nvs_flash
         robotic_arm
         websocket
-        OLED
         BLE
         manipulate
         button
