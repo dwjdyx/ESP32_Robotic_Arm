@@ -5,18 +5,18 @@
 #include <stdint.h>
 #include "manip_config.h"
 
-// ============== 定义关节软限位（根据机器蜘蛛实际结构调整）=============
-#define THETA1_MIN  -360.0f
-#define THETA1_MAX  360.0f
+// ============== 定义关节软限位 =============
+#define THETA1_MIN  -130.0f
+#define THETA1_MAX  130.0f
 
-#define THETA2_MIN  -360.0f
-#define THETA2_MAX  360.0f
+#define THETA2_MIN  -170.0f
+#define THETA2_MAX  10.0f
 
-#define THETA3_MIN  -360.0f
-#define THETA3_MAX  360.0f
+#define THETA3_MIN  -92.0f
+#define THETA3_MAX  88.0f
 
-#define THETA4_MIN  -360.0f
-#define THETA4_MAX  360.0f
+#define THETA4_MIN  -210.0f
+#define THETA4_MAX  30.0f
 
 // ================ 数学参数 =====================
 #define PI 3.14159265358979323846f

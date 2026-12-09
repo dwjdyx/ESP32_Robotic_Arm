@@ -20,7 +20,7 @@ const servo_angle_t g_servo_angle[JOINT_MAX_NUM] =
     [JOINT_4] = {
         .initial_angle = 200.0f,
         .angle_max = 251.0f,
-        .angle_min = 10.0f
+        .angle_min = 19.0f
     },
     [JOINT_5] = {
         .initial_angle = 135.0f,

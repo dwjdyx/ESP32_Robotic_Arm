@@ -159,16 +159,16 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
             }
         }
     }
-    // //BLE 断开事件
-    // else if (event->type == BLE_GAP_EVENT_DISCONNECT)
-    // {
-    //     ws_log("设备断开连接");
-    //     //断开后重新广播
-    //     if (!ble_adv_active)
-    //     {
-    //         start_advertising();
-    //     }
-    // }
+    //BLE 断开事件
+    else if (event->type == BLE_GAP_EVENT_DISCONNECT)
+    {
+        ws_log("设备断开连接");
+        //断开后重新广播
+        if (!ble_adv_active)
+        {
+            start_advertising();
+        }
+    }
 
     return 0;
 }

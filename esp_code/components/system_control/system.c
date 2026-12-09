@@ -128,7 +128,7 @@ esp_err_t system_init(void)
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES ||
         ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
 
-        ws_log("NVS 分区需要擦除，正在重新初始化");
+        ESP_LOGE("INIT", "NVS 分区需要擦除，正在重新初始化");
 
         ret = nvs_flash_erase();
         if (ret != ESP_OK) {
@@ -138,7 +138,7 @@ esp_err_t system_init(void)
         ret = nvs_flash_init();
     }
     if (ret != ESP_OK) {
-        ws_log("NVS 初始化失败");
+        ESP_LOGE("INIT", "NVS 初始化失败");
         err = ret;
         goto INIT_FAIL;
     }
@@ -218,28 +218,28 @@ void pick_task(void *arg)
 
                 arm_initialized = true;
 
-                ESP_LOGI("PICK", "机械臂初始化姿态完成");
+                ws_log("机械臂初始化姿态完成");
                 continue;
             }
             // 第一次抓取前等待蓝牙坐标
             if (!target_valid)
             {
                 xQueueReceive(xPosQueue, &target_pos, portMAX_DELAY);
-                ESP_LOGI("PICK", "接收到目标位置: x=%.2f, y=%.2f, z=%.2f",
+                ws_log("接收到最终目标位置: x=%.2f, y=%.2f, z=%.2f",
                         target_pos.x, target_pos.y, target_pos.z);
                 target_valid = true;
             }
 
             pos_t move_pos[ACTION_GROUP] =                          // 定义动作序列
             {
-                {target_pos.x, target_pos.y, target_pos.z + 20.0f}, // 上方位置
+                {target_pos.x, target_pos.y, target_pos.z + 50.0f}, // 上方位置
                 {target_pos.x, target_pos.y, target_pos.z},          // 目标位置
                 {target_pos.x, target_pos.y, target_pos.z},         // 夹爪移动，目标位置不变
                 {initial_pos.x, initial_pos.y, initial_pos.z}       // 回到初始位置
             };
             for(int i = 0; i < ACTION_GROUP; i++)
             {
-                ESP_LOGI("PICK", "发送目标位置%d: x=%.2f, y=%.2f, z=%.2f",
+                ws_log("发送目标位置%d: x=%.2f, y=%.2f, z=%.2f",
                         i, move_pos[i].x, move_pos[i].y, move_pos[i].z);
                         
                 if(i == 2) // 夹爪动作
@@ -257,7 +257,7 @@ void pick_task(void *arg)
                     // 发送舵机角度
                     if(xQueueSend(xAngleQueue, claw_angle, portMAX_DELAY) == pdPASS)
                     {
-                        ESP_LOGI("PICK", "夹爪闭合指令发送成功");
+                        ws_log("夹爪闭合指令发送成功");
                     }
                 }
                 else
@@ -268,13 +268,14 @@ void pick_task(void *arg)
                 // 等待本次舵机运动完成
                 xSemaphoreTake(xMoveDone, portMAX_DELAY);
             }
-            ESP_LOGI("PICK", "动作序列完成，等待下一次任务");
+            ws_log("动作序列完成，等待下一次任务");
         }
     }
 }
 
 void manip_control_task(void *arg)
 {
+    uint8_t count = 0;
     pos_t target;
     float target_angle[JOINT_MAX_NUM] = {0};
     while (1)
@@ -282,6 +283,9 @@ void manip_control_task(void *arg)
         // 阻塞等待目标坐标
         if (xQueueReceive(xMoveQueue, &target, portMAX_DELAY) == pdPASS)
         {
+            count++;
+            ws_log("%d:接收到目标位置: x=%.2f, y=%.2f, z=%.2f",
+                    count, target.x, target.y, target.z);
             manipulator.target_pos = target;
             if(manip_control(&manipulator))
             {
@@ -291,10 +295,10 @@ void manip_control_task(void *arg)
 
                 if(xQueueSend(xAngleQueue, target_angle, pdMS_TO_TICKS(1)) == pdPASS)
                 {
-                    ESP_LOGI("MANIP", "servo_target_angle 发送成功\n");
-                }else ESP_LOGW("MANIP", "servo_target_angle 发送失败\n");
+                    ws_log("%d:servo_target_angle 发送成功\n", count);
+                }else ws_log("%d:servo_target_angle 发送失败\n", count);
             }else{
-                ESP_LOGW("MANIP", "目标位置无效，取消本次动作\n");
+                ws_log("%d:目标位置无效，取消本次动作\n", count);
             }
         }
     }
@@ -303,6 +307,7 @@ void manip_control_task(void *arg)
 // 机械臂控制任务函数
 void send_data_task(void *arg)
 {
+    uint8_t count = 0;
     uint8_t LobotTxBuf[DATA_LENGTH];
 
     LobotTxBuf[0] = LobotTxBuf[1] = 0x55;
@@ -316,7 +321,8 @@ void send_data_task(void *arg)
     {
         if (xQueueReceive(xAngleQueue, local_angle, portMAX_DELAY) == pdPASS)
         {
-            ESP_LOGI("ARM", "local_angle 接收成功");
+            count++;
+            ws_log("%d:local_angle 接收成功", count);
 
             uint16_t time = manipulator.run_time;   // 运行时间
 
@@ -328,12 +334,12 @@ void send_data_task(void *arg)
             // 更新网页显示实际发送的目标角度和运行时间
             ws_set_servo_angles(local_angle, time);
 
-            ESP_LOGI("ARM", "舵机控制指令发送成功");
+            ws_log("%d:舵机控制指令发送成功", count);
 
             // 等待舵机预计运行时间
             vTaskDelay(pdMS_TO_TICKS(time));
 
-            ESP_LOGI("ARM", "舵机预计运行时间结束");
+            ws_log("%d:舵机预计运行时间结束", count);
 
             // 通知上一个动作完成
             xSemaphoreGive(xMoveDone);

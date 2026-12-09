@@ -2,16 +2,17 @@
 #include "math.h"
 #include "esp_log.h"
 #include "string.h"
+#include "websocket.h"
 
+// ======================== 宏定义 ==========================
+// 设定每45度的舵机运行时间为1500ms，线性插值计算其他角度的运行时间
 #define BASE_ANGLE 45.0f
 #define BASE_TIME  1500.0f
 
-static const char *TAG_IK = "IK";
-static const char *TAG_FK = "FK";
-
-#define FK_EPSILON 0.5f // 允许最大 0.5mm 的位置偏差   FK验证
+#define FK_EPSILON 0.5f     // 允许最大 0.5mm 的位置偏差   FK验证
 #define IK_EPSILON 1e-5f
 
+// ======================= 函数实现 ==========================
 //关节角转换舵机角度
 void theta_to_angle(const float *cur_theta, float *s_angle)
 {
@@ -45,27 +46,27 @@ static bool check_theta_validity(const float *cur_theta)
         !isfinite(cur_theta[JOINT_3]) ||
         !isfinite(cur_theta[JOINT_4])) {
 
-        ESP_LOGE(TAG_IK, "数学运算无效 (NaN 或 Inf)");
+        ws_log("数学运算无效 (NaN 或 Inf)");
         return false;
     }
 
-    // // =============== 检查角度是否超出限制范围 ==================
-    // if (cur_theta[JOINT_1] < THETA1_MIN || cur_theta[JOINT_1] > THETA1_MAX) {
-    //     ESP_LOGW(TAG_IK, "Theta1 超限: %.2f", cur_theta[JOINT_1]);
-    //     return false;
-    // }
-    // if (cur_theta[JOINT_2] < THETA2_MIN || cur_theta[JOINT_2] > THETA2_MAX) {
-    //     ESP_LOGW(TAG_IK, "Theta2 超限: %.2f", cur_theta[JOINT_2]);
-    //     return false;
-    // }
-    // if (cur_theta[JOINT_3] < THETA3_MIN || cur_theta[JOINT_3] > THETA3_MAX) {
-    //     ESP_LOGW(TAG_IK, "Theta3 超限: %.2f", cur_theta[JOINT_3]);
-    //     return false;
-    // }
-    // if (cur_theta[JOINT_4] < THETA4_MIN || cur_theta[JOINT_4] > THETA4_MAX) {
-    //     ESP_LOGW(TAG_IK, "Theta4 超限: %.2f", cur_theta[JOINT_4]);
-    //     return false;
-    // }
+    // =============== 检查角度是否超出限制范围 ==================
+    if (cur_theta[JOINT_1] < THETA1_MIN || cur_theta[JOINT_1] > THETA1_MAX) {
+        ws_log("Theta1 超限: %.2f", cur_theta[JOINT_1]);
+        return false;
+    }
+    if (cur_theta[JOINT_2] < THETA2_MIN || cur_theta[JOINT_2] > THETA2_MAX) {
+        ws_log("Theta2 超限: %.2f", cur_theta[JOINT_2]);
+        return false;
+    }
+    if (cur_theta[JOINT_3] < THETA3_MIN || cur_theta[JOINT_3] > THETA3_MAX) {
+        ws_log("Theta3 超限: %.2f", cur_theta[JOINT_3]);
+        return false;
+    }
+    if (cur_theta[JOINT_4] < THETA4_MIN || cur_theta[JOINT_4] > THETA4_MAX) {
+        ws_log("Theta4 超限: %.2f", cur_theta[JOINT_4]);
+        return false;
+    }
 
     return true;
 }
@@ -120,7 +121,7 @@ static bool check_fk_precision(const pos_t *target_pos, const float *cur_theta)
     
     // 偏差超过阈值平方
     if (error_sq > (FK_EPSILON * FK_EPSILON)) {
-        ESP_LOGE(TAG_FK, "FK 验证偏差超过阀值: error_sq=%.2f", error_sq);
+        ESP_LOGE("FK", "验证偏差超过阀值: error_sq=%.2f", error_sq);
         return false;
     }
     
@@ -212,15 +213,15 @@ static int get_beta_ranges(float A, float z,
 
     int range_count = 0;
 
-    // 保留满足条件的边界点（包括孤立解）
-    for (int i = 0; i < count; i++) {
-        if (beta_q_valid(points[i], A, z)) {
-            if (range_count < MAX_BETA_RANGE) {
-                ranges[range_count++] =
-                    (beta_range_t){points[i], points[i]};
-            }
-        }
-    }
+    // // 保留满足条件的边界点（包括孤立解）
+    // for (int i = 0; i < count; i++) {
+    //     if (beta_q_valid(points[i], A, z)) {
+    //         if (range_count < MAX_BETA_RANGE) {
+    //             ranges[range_count++] =
+    //                 (beta_range_t){points[i], points[i]};
+    //         }
+    //     }
+    // }
 
     // 检查相邻边界之间的区间
     for (int i = 0; i < count - 1; i++) {
@@ -236,25 +237,51 @@ static int get_beta_ranges(float A, float z,
             }
         }
     }
+    // 检查孤立的有效边界点
+    for (int i = 0; i < count; i++)
+    {
+        float beta = points[i];
+        bool covered = false;
 
-    ESP_LOGI("IK_BETA", "A = %.4f, z = %.4f", A, z);
-    ESP_LOGI("IK_BETA", "cos范围: [%.6f, %.6f]", c_min, c_max);
+        // 判断当前边界点是否已经包含在某个有效区间中
+        for (int j = 0; j < range_count; j++)
+        {
+            if (beta >= ranges[j].min &&
+                beta <= ranges[j].max)
+            {
+                covered = true;
+                break;
+            }
+        }
+
+        // 没有被任何区间包含，但自身满足可达条件
+        if (!covered && beta_q_valid(beta, A, z))
+        {
+            if (range_count < MAX_BETA_RANGE)
+            {
+                ranges[range_count++] =
+                    (beta_range_t){beta, beta};
+            }
+        }
+    }
+
+    ws_log("A = %.4f, z = %.4f", A, z);
+    ws_log("cos范围: [%.6f, %.6f]", c_min, c_max);
 
     if (range_count == 0) {
-        ESP_LOGW("IK_BETA", "没有可达区间");
+        ws_log("没有可达区间");
     } else {
-        ESP_LOGI("IK_BETA", "找到 %d 个可达区间:", range_count);
+        ws_log("找到 %d 个可达区间:", range_count);
 
-        // for (int i = 0; i < range_count; i++) {
-        //     ESP_LOGI("IK_BETA",
-        //             "区间 %d: beta = [%.6f, %.6f] rad  "
-        //             "[%.3f, %.3f] deg",
-        //             i,
-        //             ranges[i].min,
-        //             ranges[i].max,
-        //             ranges[i].min * RAD_TO_DEG,
-        //             ranges[i].max * RAD_TO_DEG);
-        // }
+        for (int i = 0; i < range_count; i++) {
+            ws_log("区间 %d: beta = [%.6f, %.6f] rad  "
+                    "[%.3f, %.3f] deg",
+                    i,
+                    ranges[i].min,
+                    ranges[i].max,
+                    ranges[i].min * RAD_TO_DEG,
+                    ranges[i].max * RAD_TO_DEG);
+        }
     }
     return range_count;
 }
@@ -278,6 +305,8 @@ float mult_solutions_selection(const float calc_theta[JOINT_5],
  * @brief  腿部逆运动学 (IK)
  * @param  target_pos       目标脚尖坐标 (x, y, z)
  * @param  calc_theta       输出关节角度
+ * @param  last_theta       上一次的关节角度，用于多解选择
+ * @param  beta             夹爪角度
  * @return bool             解算成功返回 true，超工作空间返回 false
  */
 bool manip_IK(const pos_t *target_pos, const float *last_theta, float beta, 
@@ -402,7 +431,7 @@ static uint16_t calculate_run_time(
 {
     float max_diff = 0.0f;
 
-    for (joint_id_t i = JOINT_1; i < JOINT_MAX_NUM; i++)
+    for (joint_id_t i = JOINT_1; i < JOINT_6; i++)
     {
         float diff = fabsf(target_angle[i] - last_angle[i]);
 
@@ -423,14 +452,8 @@ bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_the
     // 本次逆解值
     float temp_theta[JOINT_5] = {0.0,0.0,0.0,0.0};
     float min_error = INFINITY;      // 最小差值
-    bool valid = false;                     // 是否有解
-    uint16_t time = 0;                  // 运行时间
-
-    // // 专门检查 beta = 0
-    // if(manip_IK(target_pos, last_theta, 0.0f, temp_theta, &min_error))
-    // {
-    //     valid = true;
-    // }
+    bool valid = false;              // 是否有解
+    uint16_t time = 0;               // 运行时间
 
     float P = sqrtf(target_pos->x * target_pos->x +
                     target_pos->y * target_pos->y);
@@ -473,7 +496,7 @@ bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_the
             }
         }
     }
-
+    // 如果找到有效解，则更新当前关节角度和运行时间
     if(valid)
     {
         cur_theta[JOINT_1] = temp_theta[0];
@@ -493,7 +516,7 @@ bool manipulate(const pos_t *target_pos, const float *last_theta, float *cur_the
         time = calculate_run_time(target_angle, last_angle);
         *runtime = time;
 
-    }else ESP_LOGW("MANIP","无有效解");
+    }else ws_log("无有效解");
     return valid;
 }
 
@@ -507,7 +530,7 @@ bool manip_control(manip_t *manipulator)
     // 求解 IK
     if (!manipulate(&manipulator->target_pos, manipulator->last_joint_theta, 
         calc_theta, &runtime)) {
-        ESP_LOGW("IK", "目标点超出工作空间，拒绝执行！");
+        ws_log("目标点超出工作空间，拒绝执行！");
         return false;
     }
 
